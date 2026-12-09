@@ -7,8 +7,6 @@ interface HeaderAccountCardProps {
   roleLabel: string
   navigate: (path: string) => void
   onOpenSettings: () => void
-  isDark: boolean
-  onToggleTheme: () => void
   onLogout: () => void
   shortlistedCount?: number
 }
@@ -19,8 +17,6 @@ export function HeaderAccountCard({
   roleLabel,
   navigate,
   onOpenSettings,
-  isDark,
-  onToggleTheme,
   onLogout,
   shortlistedCount = 0,
 }: HeaderAccountCardProps) {
@@ -260,50 +256,6 @@ export function HeaderAccountCard({
                 <small>Preferences, security, notifications</small>
               </div>
               <span className="account-menu-arrow">→</span>
-            </button>
-
-            <button
-              type="button"
-              className="account-menu-row"
-              onClick={onToggleTheme}
-            >
-              <span className="account-menu-icon amber">
-                {isDark ? (
-                  <svg
-                    width="15"
-                    height="15"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <circle cx="12" cy="12" r="4" />
-                    <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41m14.14-14.14-1.41 1.41" />
-                  </svg>
-                ) : (
-                  <svg
-                    width="15"
-                    height="15"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-                  </svg>
-                )}
-              </span>
-              <div className="account-menu-label">
-                <strong>Display Theme</strong>
-                <small>Current mode: {isDark ? "Dark" : "Light"}</small>
-              </div>
-              <span className="account-theme-pill">
-                {isDark ? "Dark" : "Light"}
-              </span>
             </button>
           </div>
 

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { profileQuerySchema, profileUpdateSchema, safeValidate } from "@/lib/validation";
-import { genericErrorResponse, validationErrorResponse, logServerError } from "@/lib/errors";
+import { genericErrorResponse, validationErrorResponse, logServerError, GENERIC_ERRORS } from "@/lib/errors";
+import { verifyRequestAuth, normalizeRole } from "@/lib/auth";
 
 export async function GET(request: Request) {
   try {
@@ -84,6 +85,12 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  // 1. Enforce Authentication
+  const auth = await verifyRequestAuth(request);
+  if (!auth.authorized || !auth.user) {
+    return auth.response!;
+  }
+
   try {
     let body: unknown;
     try {
@@ -92,14 +99,25 @@ export async function PUT(request: Request) {
       return validationErrorResponse("Invalid JSON payload.");
     }
 
-    // Server-Side Validation
+    // 2. Server-Side Validation
     const validation = safeValidate(profileUpdateSchema, body);
     if (!validation.success) {
       return validationErrorResponse(validation.error);
     }
 
-    const { email, name, headline, readinessScore } = validation.data;
-    const targetEmail = email || "alex.johnson@example.com";
+    const { email, name, headline, readinessScore, resumeUrl } = validation.data;
+    const requestedEmail = (email || auth.user.email).toLowerCase();
+
+    // 3. IDOR Prevention: Users can only modify their own profile unless they have COLLEGE_ADMIN role
+    const requesterRole = normalizeRole(auth.user.role);
+    if (requesterRole !== "COLLEGE_ADMIN" && requestedEmail !== auth.user.email.toLowerCase()) {
+      return NextResponse.json(
+        { success: false, error: GENERIC_ERRORS.FORBIDDEN },
+        { status: 403, headers: { "X-Content-Type-Options": "nosniff" } }
+      );
+    }
+
+    const targetEmail = requestedEmail;
 
     const user = await prisma.user.findFirst({
       where: { email: targetEmail },
@@ -112,17 +130,19 @@ export async function PUT(request: Request) {
           data: { name },
         });
       }
-      if (headline || readinessScore !== undefined) {
+      if (headline || readinessScore !== undefined || resumeUrl !== undefined) {
         await prisma.profile.upsert({
           where: { userId: user.id },
           update: {
             headline: headline ?? undefined,
             readinessScore: readinessScore ?? undefined,
+            resumeUrl: resumeUrl === undefined ? undefined : resumeUrl,
           },
           create: {
             userId: user.id,
             headline: headline ?? "Engineering Student",
             readinessScore: readinessScore ?? 80,
+            resumeUrl: resumeUrl ?? null,
           },
         });
       }

@@ -37,6 +37,7 @@ export const profileUpdateSchema = z.object({
   name: z.string().trim().min(1, "Name cannot be empty").max(100, "Name too long").optional(),
   headline: z.string().trim().max(200, "Headline too long").optional(),
   readinessScore: z.number().int().min(0).max(100).optional(),
+  resumeUrl: z.string().max(15_000_000, "Resume payload too large").nullable().optional(),
 });
 
 // Profile Query Params Schema

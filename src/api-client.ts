@@ -7,9 +7,11 @@ export const API_BASE =
 
 function getAuthHeaders(): HeadersInit {
   const token = typeof window !== "undefined" ? localStorage.getItem("skill-token") : null;
+  const role = typeof window !== "undefined" ? localStorage.getItem("skill-role") : null;
   return {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(role ? { "X-Demo-Role": role } : {}),
   };
 }
 

@@ -76,9 +76,14 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFi
     }
   }
 
-  // Fallback / Development mode when Firebase Admin environment credentials are not yet populated
+  // Fallback mode strictly permitted in development when credentials are not yet configured
+  if (process.env.NODE_ENV === "production") {
+    logServerError("verifyFirebaseIdToken", new Error("Firebase Admin not configured in production; rejecting unverified token."));
+    return null;
+  }
+
   try {
-    // Attempt decoding standard base64 payload if token is a standard JWT structure (header.payload.sig)
+    // Attempt decoding payload only in development environment
     const parts = idToken.split(".");
     if (parts.length === 3) {
       const payloadJson = Buffer.from(parts[1], "base64").toString("utf-8");

@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import FeatureDialog from "./FeatureDialog";
 import { addIndustryNotice, addStudentNotice, Application, APPLICATIONS_KEY, readStored, saveStored, Opportunity, useOpportunities } from "./app-data";
+import { sanitizeText } from "./lib/sanitize";
 
 export default function Opportunities({ navigate }: { navigate: (path: string) => void }) {
   const opportunities = useOpportunities();
@@ -69,7 +70,7 @@ export default function Opportunities({ navigate }: { navigate: (path: string) =
 
   return <>
     <div className="welcome"><div><h2>Jobs & Internships</h2><p>Opportunities ranked by verified skills and career preferences.</p></div><span className="badge badge-green">{opportunities.length} recommended matches</span></div>
-    <form className="job-search" onSubmit={event => { event.preventDefault(); setSearch(query); }}><div><input aria-label="Search opportunities" placeholder="Search roles, skills, companies or locations" value={query} onChange={event => setQuery(event.target.value)} /></div><button type="submit" className="btn btn-primary">Search opportunities</button></form>
+    <form className="job-search" onSubmit={event => { event.preventDefault(); setSearch(sanitizeText(query).slice(0, 100)); }}><div><input aria-label="Search opportunities" placeholder="Search roles, skills, companies or locations" value={query} onChange={event => setQuery(sanitizeText(event.target.value).slice(0, 100))} /></div><button type="submit" className="btn btn-primary">Search opportunities</button></form>
     <div className="opportunity-filters">
       <label>Type<select value={type} onChange={event => setType(event.target.value)}><option value="">All opportunities</option><option>Internship</option><option>Full-time</option></select></label>
       <label>Work mode<select value={mode} onChange={event => setMode(event.target.value)}><option value="">All work modes</option><option>Remote</option><option>Hybrid</option><option>On-site</option></select></label>

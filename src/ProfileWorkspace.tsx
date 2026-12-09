@@ -1,4 +1,4 @@
-import { FormEvent, ReactNode, useEffect, useRef, useState } from "react"
+import { DragEvent, FormEvent, ReactNode, useEffect, useRef, useState } from "react"
 import {
   saveStored,
   addStudentProject,
@@ -14,6 +14,7 @@ import {
 } from "./app-data"
 import SkillAnalyticsCharts from "./SkillAnalyticsCharts"
 import { UserAvatar } from "./UserAvatar"
+import { sanitizeText, sanitizeEmail, sanitizeUrl } from "./lib/sanitize"
 
 type Profile = {
   name: string
@@ -24,6 +25,55 @@ type Profile = {
   linkedin: string
   github: string
   about: string
+}
+
+export interface ResumeAsset {
+  id: string
+  fileName: string
+  fileSize: number
+  mimeType: "application/pdf"
+  fileUrl: string
+  uploadedAt: string
+  atsReady: boolean
+  atsVersion: string
+  parsedText?: string
+  extractedSkills?: string[]
+  atsScore?: number | null
+}
+
+const RESUME_STORAGE_KEY = "skillimprove-profile-resume"
+const MAX_RESUME_BYTES = 10 * 1024 * 1024 // 10 MB
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
+function formatResumeDate(iso: string): string {
+  try {
+    return new Date(iso).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    })
+  } catch {
+    return "Just now"
+  }
+}
+
+function readStoredResume(): ResumeAsset | null {
+  try {
+    const raw = localStorage.getItem(RESUME_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (parsed && typeof parsed.fileName === "string" && typeof parsed.fileUrl === "string") {
+      return parsed as ResumeAsset
+    }
+    return null
+  } catch {
+    return null
+  }
 }
 
 const defaultProfile: Profile = {
@@ -129,6 +179,15 @@ export default function ProfileWorkspace({
   const [error, setError] = useState("")
   const attachments = useRef<string[]>([])
 
+  // Resume state & uploader controls
+  const [resumeAsset, setResumeAsset] = useState<ResumeAsset | null>(readStoredResume)
+  const [draftResume, setDraftResume] = useState<ResumeAsset | null>(resumeAsset)
+  const [resumeUploadProgress, setResumeUploadProgress] = useState<number | null>(null)
+  const [resumeUploadError, setResumeUploadError] = useState("")
+  const [isDraggingResume, setIsDraggingResume] = useState(false)
+  const [previewResume, setPreviewResume] = useState<ResumeAsset | null>(null)
+  const resumeInputRef = useRef<HTMLInputElement>(null)
+
   useEffect(
     () => () => attachments.current.forEach((url) => URL.revokeObjectURL(url)),
     [],
@@ -146,15 +205,90 @@ export default function ProfileWorkspace({
 
   const open = (next: "edit" | "project" | "certificate") => {
     setDraft(profile)
+    setDraftResume(resumeAsset)
+    setResumeUploadError("")
+    setResumeUploadProgress(null)
+    setIsDraggingResume(false)
     setError("")
     setModal(next)
   }
 
+  const handleResumeFileSelect = (file: File | null | undefined) => {
+    if (!file) return
+    setResumeUploadError("")
+
+    const isPdfExtension = file.name.toLowerCase().endsWith(".pdf")
+    const isPdfMime = file.type === "application/pdf"
+    if (!isPdfExtension || (file.type && !isPdfMime)) {
+      setResumeUploadError(
+        "Unsupported file format. Please upload a PDF (.pdf) file only.",
+      )
+      return
+    }
+
+    if (file.size > MAX_RESUME_BYTES) {
+      setResumeUploadError(
+        `File size (${formatFileSize(file.size)}) exceeds the 10 MB maximum limit.`,
+      )
+      return
+    }
+
+    setResumeUploadProgress(15)
+    const reader = new FileReader()
+    reader.onprogress = (ev) => {
+      if (ev.lengthComputable && ev.total > 0) {
+        const pct = Math.min(90, Math.round((ev.loaded / ev.total) * 90))
+        setResumeUploadProgress(pct)
+      }
+    }
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : ""
+      if (!dataUrl) {
+        setResumeUploadProgress(null)
+        setResumeUploadError("Could not read the selected PDF file. Please try again.")
+        return
+      }
+      setResumeUploadProgress(100)
+      const asset: ResumeAsset = {
+        id: `resume_${Date.now()}`,
+        fileName: sanitizeText(file.name, 160),
+        fileSize: file.size,
+        mimeType: "application/pdf",
+        fileUrl: dataUrl,
+        uploadedAt: new Date().toISOString(),
+        atsReady: true,
+        atsVersion: "1.0",
+        atsScore: null,
+      }
+      setDraftResume(asset)
+    }
+    reader.onerror = () => {
+      setResumeUploadProgress(null)
+      setResumeUploadError("Failed to read PDF file. Please try another file.")
+    }
+    reader.readAsDataURL(file)
+  }
+
+  const handleResumeDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+    setIsDraggingResume(false)
+    const file = event.dataTransfer.files?.[0]
+    handleResumeFileSelect(file)
+  }
+
   const saveProfile = (event: FormEvent) => {
     event.preventDefault()
-    const updated = Object.fromEntries(
-      Object.entries(draft).map(([key, value]) => [key, value.trim()]),
-    ) as Profile
+    const updated = {
+      name: sanitizeText(draft.name, 100),
+      degree: sanitizeText(draft.degree, 120),
+      college: sanitizeText(draft.college, 150),
+      location: sanitizeText(draft.location, 100),
+      email: sanitizeEmail(draft.email),
+      linkedin: sanitizeUrl(draft.linkedin),
+      github: sanitizeUrl(draft.github),
+      about: sanitizeText(draft.about, 2000),
+    } as Profile
     if (
       !updated.name ||
       !updated.degree ||
@@ -166,25 +300,57 @@ export default function ProfileWorkspace({
       return
     }
     try {
-      saveStored("skillimprove-profile", updated)
+      saveStored("skillimprove-profile", {
+        ...updated,
+        resumeUrl: draftResume?.fileUrl || null,
+        resumeFileName: draftResume?.fileName || null,
+        resumeUpdatedAt: draftResume?.uploadedAt || null,
+      })
+      if (draftResume) {
+        localStorage.setItem(RESUME_STORAGE_KEY, JSON.stringify(draftResume))
+      } else {
+        localStorage.removeItem(RESUME_STORAGE_KEY)
+      }
     } catch {
-      setError("Your browser could not save changes. Please try again.")
+      setError(
+        "Your browser storage quota was exceeded (try a smaller PDF under 4 MB) or could not save changes.",
+      )
       return
     }
+
+    // Best-effort backend sync for authenticated sessions
+    fetch("/api/profile", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: updated.email,
+        name: updated.name,
+        headline: updated.degree,
+        resumeUrl: draftResume?.fileUrl || null,
+      }),
+    }).catch(() => {
+      // Offline / frontend-only mode gracefully ignores network errors
+    })
+
     setProfile(updated)
+    setResumeAsset(draftResume)
     setModal(null)
-    setNotice("Profile updated. Changes are saved in this browser.")
+    setNotice(
+      draftResume
+        ? `Profile and resume (${draftResume.fileName}) saved successfully.`
+        : "Profile updated. Changes are saved in this browser.",
+    )
   }
 
   // Add Project / Certificate Handler
   const uploadEvidence = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
-    const title = String(data.get("title") || "").trim()
-    const detail = String(data.get("detail") || "").trim()
-    const issuer = String(data.get("issuer") || "").trim()
-    const issueDate = String(data.get("issueDate") || "").trim()
-    const credentialId = String(data.get("credentialId") || "").trim()
+    const title = sanitizeText(String(data.get("title") || ""), 150)
+    const detail = sanitizeText(String(data.get("detail") || ""), 3000)
+    const issuer = sanitizeText(String(data.get("issuer") || ""), 120)
+    const issueDate = sanitizeText(String(data.get("issueDate") || ""), 60)
+    const credentialId = sanitizeText(String(data.get("credentialId") || ""), 100)
 
     if (!title || !detail) {
       setError("Please provide a name and description.")
@@ -282,10 +448,10 @@ export default function ProfileWorkspace({
     e.preventDefault()
     if (!editingProject) return
     const form = new FormData(e.currentTarget)
-    const title = String(form.get("title") || "").trim()
-    const detail = String(form.get("detail") || "").trim()
-    const githubUrl = String(form.get("githubUrl") || "").trim()
-    const rawTags = String(form.get("tags") || "").trim()
+    const title = sanitizeText(String(form.get("title") || ""), 150)
+    const detail = sanitizeText(String(form.get("detail") || ""), 3000)
+    const githubUrl = sanitizeUrl(String(form.get("githubUrl") || ""))
+    const rawTags = sanitizeText(String(form.get("tags") || ""), 300)
 
     const tags = rawTags
       ? rawTags
@@ -378,7 +544,17 @@ export default function ProfileWorkspace({
     }
   }
 
-  const downloadResume = () => {
+  const downloadResume = (targetResume: ResumeAsset | null = resumeAsset) => {
+    if (targetResume?.fileUrl) {
+      const link = document.createElement("a")
+      link.href = targetResume.fileUrl
+      link.download = targetResume.fileName || `${profile.name.replace(/\s+/g, "_")}_Resume.pdf`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      setNotice(`Downloaded ${targetResume.fileName} successfully.`)
+      return
+    }
     const text = `${profile.name}\n${profile.degree}\n${profile.college} · ${profile.location}\n${profile.email}\n${profile.linkedin}\n${profile.github}\n\nABOUT\n${profile.about}\n\nSKILLS\nReact, JavaScript, TypeScript, Python, SQL, Git\n\nPROJECTS\n${studentProjects.map((project) => `${project.title} — ${project.detail}`).join("\n")}\n\nCERTIFICATIONS\n${certificates.map((cert) => `${cert.title} (${cert.issuer}) — ${cert.description}`).join("\n")}`
     download(
       new Blob([text], { type: "text/plain;charset=utf-8" }),
@@ -436,7 +612,10 @@ export default function ProfileWorkspace({
           </div>
         </div>
         <div className="profile-actions">
-          <button className="btn btn-secondary" onClick={downloadResume}>
+          <button
+            className="btn btn-secondary"
+            onClick={() => downloadResume()}
+          >
             Download resume
           </button>
           <button className="btn btn-primary" onClick={() => open("edit")}>
@@ -690,6 +869,108 @@ export default function ProfileWorkspace({
 
         {/* RIGHT COLUMN */}
         <div>
+          {/* RESUME STATUS CARD */}
+          <section
+            className="card resume-status-card"
+            aria-label="Resume status"
+          >
+            <div className="resume-status-header">
+              <div className="resume-status-title-row">
+                {resumeAsset ? (
+                  <span className="resume-status-badge uploaded">
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M20 6 9 17l-5-5" />
+                    </svg>
+                    Resume Uploaded
+                  </span>
+                ) : (
+                  <span className="resume-status-badge missing">
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                      <path d="M12 9v4" />
+                      <path d="M12 17h.01" />
+                    </svg>
+                    No Resume Uploaded
+                  </span>
+                )}
+                {resumeAsset?.atsReady && (
+                  <span className="badge badge-blue">ATS Ready</span>
+                )}
+              </div>
+              <h3>Resume Status</h3>
+            </div>
+
+            {resumeAsset ? (
+              <div className="resume-status-body">
+                <div className="resume-status-file-row">
+                  <div className="resume-pdf-badge">PDF</div>
+                  <div className="resume-status-meta">
+                    <strong>File: {resumeAsset.fileName}</strong>
+                    <small>
+                      Last Updated: {formatResumeDate(resumeAsset.uploadedAt)} ·{" "}
+                      {formatFileSize(resumeAsset.fileSize)}
+                    </small>
+                  </div>
+                </div>
+                <div className="resume-status-actions">
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setPreviewResume(resumeAsset)}
+                  >
+                    View Resume
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => downloadResume(resumeAsset)}
+                  >
+                    Download Resume
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => open("edit")}
+                  >
+                    Replace Resume
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="resume-status-empty">
+                <p>
+                  Upload your PDF resume to enable instant recruiter downloads,
+                  ATS scoring, and skill extraction.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-primary full"
+                  onClick={() => open("edit")}
+                >
+                  Upload Resume
+                </button>
+              </div>
+            )}
+          </section>
+
           {/* RESUME ANALYZER (ATS) PROMOTION CARD */}
           <section
             className="card"
@@ -1010,8 +1291,18 @@ export default function ProfileWorkspace({
         <Modal title="Edit your profile" close={() => setModal(null)}>
           <form onSubmit={saveProfile}>
             <div className="form-grid">
-              {(Object.keys(defaultProfile) as keyof Profile[]).map((key) => (
-                <label key={key} className={key === "about" ? "wide" : ""}>
+              {(
+                [
+                  "name",
+                  "degree",
+                  "college",
+                  "location",
+                  "email",
+                  "linkedin",
+                  "github",
+                ] as (keyof Profile)[]
+              ).map((key) => (
+                <label key={key}>
                   {
                     {
                       name: "Full name",
@@ -1021,29 +1312,194 @@ export default function ProfileWorkspace({
                       email: "Email address",
                       linkedin: "LinkedIn",
                       github: "GitHub",
-                      about: "About me",
                     }[key]
                   }
-                  {key === "about" ? (
-                    <textarea
-                      required
-                      value={draft[key]}
-                      onChange={(event) =>
-                        setDraft({ ...draft, [key]: event.target.value })
-                      }
-                    />
-                  ) : (
-                    <input
-                      required={key !== "linkedin" && key !== "github"}
-                      type={key === "email" ? "email" : "text"}
-                      value={draft[key]}
-                      onChange={(event) =>
-                        setDraft({ ...draft, [key]: event.target.value })
-                      }
-                    />
-                  )}
+                  <input
+                    required={key !== "linkedin" && key !== "github"}
+                    type={key === "email" ? "email" : "text"}
+                    value={draft[key]}
+                    onChange={(event) =>
+                      setDraft({ ...draft, [key]: event.target.value })
+                    }
+                  />
                 </label>
               ))}
+
+              {/* UPLOAD RESUME (PDF) SECTION - Below GitHub, Above About Me */}
+              <div className="wide resume-modal-section">
+                <div className="resume-modal-header">
+                  <span className="resume-modal-label">Upload Resume (PDF)</span>
+                  <span className="resume-modal-helper">
+                    Supported Format: PDF Only · Maximum Size: 10 MB
+                  </span>
+                </div>
+
+                <input
+                  ref={resumeInputRef}
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  className="file-input"
+                  aria-label="Upload PDF resume"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    handleResumeFileSelect(file)
+                    event.target.value = ""
+                  }}
+                />
+
+                {!draftResume ? (
+                  <div
+                    className={`resume-dropzone ${isDraggingResume ? "dragging" : ""}`}
+                    onDragOver={(event) => {
+                      event.preventDefault()
+                      setIsDraggingResume(true)
+                    }}
+                    onDragLeave={(event) => {
+                      event.preventDefault()
+                      setIsDraggingResume(false)
+                    }}
+                    onDrop={handleResumeDrop}
+                    onClick={() => resumeInputRef.current?.click()}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault()
+                        resumeInputRef.current?.click()
+                      }
+                    }}
+                  >
+                    <div className="resume-dropzone-icon" aria-hidden="true">
+                      <svg
+                        width="24"
+                        height="24"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="17 8 12 3 7 8" />
+                        <line x1="12" x2="12" y1="3" y2="15" />
+                      </svg>
+                    </div>
+                    <strong>Upload Your Resume</strong>
+                    <p>Drag &amp; Drop your PDF resume here</p>
+                    <span className="resume-dropzone-or">OR</span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        resumeInputRef.current?.click()
+                      }}
+                    >
+                      Browse Files
+                    </button>
+                    <small>
+                      Supported Format: PDF Only · Maximum Size: 10 MB
+                    </small>
+                  </div>
+                ) : (
+                  <div className="resume-file-card">
+                    <div className="resume-file-info">
+                      <div className="resume-pdf-badge">PDF</div>
+                      <div className="resume-file-details">
+                        <strong>{draftResume.fileName}</strong>
+                        <span>
+                          Size: {formatFileSize(draftResume.fileSize)}
+                        </span>
+                        <span className="resume-upload-success">
+                          <svg
+                            width="13"
+                            height="13"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M20 6 9 17l-5-5" />
+                          </svg>
+                          Status: Uploaded Successfully
+                        </span>
+                      </div>
+                    </div>
+
+                    {resumeUploadProgress !== null && (
+                      <div className="resume-progress-wrap" aria-label="Upload progress">
+                        <div className="resume-progress-bar">
+                          <div
+                            className="resume-progress-fill"
+                            style={{ width: `${resumeUploadProgress}%` }}
+                          />
+                        </div>
+                        <span>{resumeUploadProgress}%</span>
+                      </div>
+                    )}
+
+                    <div className="resume-file-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => setPreviewResume(draftResume)}
+                      >
+                        View Resume
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => resumeInputRef.current?.click()}
+                      >
+                        Replace Resume
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger-soft"
+                        onClick={() => {
+                          setDraftResume(null)
+                          setResumeUploadProgress(null)
+                          setResumeUploadError("")
+                        }}
+                      >
+                        Remove Resume
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {resumeUploadProgress !== null && !draftResume && (
+                  <div className="resume-progress-wrap">
+                    <div className="resume-progress-bar">
+                      <div
+                        className="resume-progress-fill"
+                        style={{ width: `${resumeUploadProgress}%` }}
+                      />
+                    </div>
+                    <span>{resumeUploadProgress}%</span>
+                  </div>
+                )}
+
+                {resumeUploadError && (
+                  <p role="alert" className="form-error" style={{ marginTop: "8px", marginBottom: 0 }}>
+                    {resumeUploadError}
+                  </p>
+                )}
+              </div>
+
+              <label className="wide">
+                About me
+                <textarea
+                  required
+                  value={draft.about}
+                  onChange={(event) =>
+                    setDraft({ ...draft, about: event.target.value })
+                  }
+                />
+              </label>
             </div>
             {error && (
               <p role="alert" className="form-error">
@@ -1063,6 +1519,38 @@ export default function ProfileWorkspace({
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {/* PDF RESUME PREVIEW MODAL */}
+      {previewResume && (
+        <Modal
+          title={`Resume Preview · ${previewResume.fileName}`}
+          close={() => setPreviewResume(null)}
+        >
+          <div className="resume-preview-modal-body">
+            <iframe
+              src={previewResume.fileUrl}
+              title={previewResume.fileName}
+              className="resume-preview-frame"
+            />
+            <div className="modal-actions" style={{ marginTop: "14px" }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => downloadResume(previewResume)}
+              >
+                Download PDF
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setPreviewResume(null)}
+              >
+                Close Preview
+              </button>
+            </div>
+          </div>
         </Modal>
       )}
 

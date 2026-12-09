@@ -88,6 +88,9 @@ import {
   authenticateWithFirebaseOrBackend,
   logoutFirebase,
 } from "./lib/firebase"
+import NotFoundPage from "./NotFoundPage"
+import AccessDeniedPage from "./AccessDeniedPage"
+import { sanitizeText, sanitizeEmail, sanitizeUrl } from "./lib/sanitize"
 
 type Role = "student" | "industry" | "college"
 type IconName = "grid" | "user" | "spark" | "chart" | "book" | "briefcase" | "search" | "users" | "building" | "settings" | "bell" | "check" | "arrow" | "menu" | "logout" | "plus" | "file" | "download" | "mail" | "sun" | "moon" | "lock"
@@ -464,7 +467,7 @@ function MiniChart({
 }
 
 function Landing({ navigate }: { navigate: (path: string) => void }) {
-  const { isDark, toggleTheme } = useTheme()
+  useTheme()
   const [activeEco, setActiveEco] = useState<Role>("student")
   const features = [
     "Skill Assessment",
@@ -485,19 +488,6 @@ function Landing({ navigate }: { navigate: (path: string) => void }) {
             <a href="#ecosystem">Ecosystems</a>
           </div>
           <div className="public-nav-actions">
-            <button
-              type="button"
-              className={`icon-btn theme-toggle-btn ${
-                isDark ? "is-dark" : "is-light"
-              }`}
-              aria-label={
-                isDark ? "Switch to light mode" : "Switch to dark mode"
-              }
-              title={isDark ? "Switch to light mode" : "Switch to dark mode"}
-              onClick={toggleTheme}
-            >
-              <Icon name={isDark ? "sun" : "moon"} size={17} />
-            </button>
             <Button onClick={() => navigate("/login")}>
               Sign in <Icon name="arrow" size={16} />
             </Button>
@@ -1029,7 +1019,7 @@ function Login({
   navigate: (path: string) => void
   initialRole: Role
 }) {
-  const { isDark, toggleTheme } = useTheme()
+  const { isDark } = useTheme()
   const [role, setRole] = useState<Role>(initialRole)
   const [email, setEmail] = useState(roleConfig[role].email)
   const [password, setPassword] = useState(roleConfig[role].password)
@@ -1166,21 +1156,6 @@ function Login({
         </div>
       </div>
       <div className="login-panel">
-        <div className="login-top-actions">
-          <button
-            type="button"
-            className={`icon-btn theme-toggle-btn ${
-              isDark ? "is-dark" : "is-light"
-            }`}
-            aria-label={
-              isDark ? "Switch to light mode" : "Switch to dark mode"
-            }
-            title={isDark ? "Switch to light mode" : "Switch to dark mode"}
-            onClick={toggleTheme}
-          >
-            <Icon name={isDark ? "sun" : "moon"} size={17} />
-          </button>
-        </div>
         <div className="login-mobile-logo">
           <Logo dark={isDark} />
         </div>
@@ -1353,7 +1328,7 @@ function AppShell({
   navigate: (p: string) => void
   logout: () => void
 }) {
-  const { isDark, toggleTheme } = useTheme()
+  const { isDark } = useTheme()
   const [menu, setMenu] = useState(false)
   const [isPinned, setIsPinned] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -1483,7 +1458,7 @@ function AppShell({
         onMouseLeave={handleMenuHoverLeave}
       >
         <div className="side-head">
-          <Logo dark />
+          <Logo dark={isDark} />
           <button aria-label="Close navigation" onClick={closeSidebar}>
             ×
           </button>
@@ -1625,18 +1600,6 @@ function AppShell({
 
         <div className="side-bottom">
           <button
-            type="button"
-            className="theme-toggle-side-btn"
-            onClick={toggleTheme}
-            title={isDark ? "Switch to light mode" : "Switch to dark mode"}
-          >
-            <Icon name={isDark ? "sun" : "moon"} />
-            <span>{isDark ? "Light Mode" : "Dark Mode"}</span>
-            <span className="theme-pill-badge">
-              {isDark ? "Dark" : "Light"}
-            </span>
-          </button>
-          <button
             onClick={() => {
               closeSidebar()
               setSettingsOpen(true)
@@ -1669,10 +1632,9 @@ function AppShell({
               </span>
             </button>
             <div>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "2px" }}>
+              <div className="header-eyebrow-row">
                 <span
-                  className={`badge badge-${role}`}
-                  style={{ textTransform: "uppercase", fontSize: "9px", padding: "1px 7px" }}
+                  className={`badge badge-${role} header-eco-badge`}
                 >
                   {role === "student"
                     ? "Student Ecosystem"
@@ -1680,11 +1642,11 @@ function AppShell({
                       ? "College Ecosystem"
                       : "Industry Ecosystem"}
                 </span>
-                <small style={{ color: "#8fa0c0", fontSize: "10px", fontWeight: 600 }}>
+                <small className="header-workspace-label">
                   {config.label} Workspace
                 </small>
               </div>
-              <h1 style={{ margin: 0, fontSize: "18px", color: "white" }}>
+              <h1 className="header-page-title">
                 {page === "dashboard"
                   ? "Dashboard"
                   : titles[page] || "Dashboard"}
@@ -1702,19 +1664,6 @@ function AppShell({
               <kbd>⌘ K</kbd>
             </button>
             <button
-              type="button"
-              className={`icon-btn theme-toggle-btn ${
-                isDark ? "is-dark" : "is-light"
-              }`}
-              aria-label={
-                isDark ? "Switch to light mode" : "Switch to dark mode"
-              }
-              title={isDark ? "Switch to light mode" : "Switch to dark mode"}
-              onClick={toggleTheme}
-            >
-              <Icon name={isDark ? "sun" : "moon"} size={17} />
-            </button>
-            <button
               className="icon-btn notification-trigger"
               aria-label={`Open notifications, ${notices.filter((item) => !item.read).length} unread`}
               onClick={() => setNotificationsOpen(true)}
@@ -1728,8 +1677,6 @@ function AppShell({
               roleLabel={config.label}
               navigate={navigate}
               onOpenSettings={() => setSettingsOpen(true)}
-              isDark={isDark}
-              onToggleTheme={toggleTheme}
               onLogout={logout}
               shortlistedCount={shortlistedCount}
             />
@@ -2167,10 +2114,7 @@ function SettingsModal({ role, close }: { role: Role close: () => void }) {
     storedSettings.soundAlerts ?? false,
   )
 
-  const { theme, setTheme } = useTheme()
-  const [themeMode, setThemeMode] = useState<string>(
-    theme || storedSettings.themeMode || "light",
-  )
+  const { theme } = useTheme()
   const [compactMode, setCompactMode] = useState<boolean>(
     storedSettings.compactMode || false,
   )
@@ -2202,11 +2146,6 @@ function SettingsModal({ role, close }: { role: Role close: () => void }) {
         about: bio,
       })
     }
-    if (themeMode === "dark") {
-      setTheme("dark")
-    } else {
-      setTheme("light")
-    }
     const data = {
       name,
       email,
@@ -2218,7 +2157,6 @@ function SettingsModal({ role, close }: { role: Role close: () => void }) {
       verificationNotices,
       instantAlerts,
       soundAlerts,
-      themeMode,
       compactMode,
       defaultLanding,
       twoFactor,
@@ -2239,7 +2177,7 @@ function SettingsModal({ role, close }: { role: Role close: () => void }) {
       role,
       user: { name, email, org, headline, bio },
       applications: readStored(APPLICATIONS_KEY, []),
-      settings: { emailAlerts, weeklyDigest, themeMode, twoFactor },
+      settings: { emailAlerts, weeklyDigest, theme, twoFactor },
       exportedAt: new Date().toISOString(),
     }
     const blob = new Blob([JSON.stringify(dataToExport, null, 2)], {
@@ -2448,20 +2386,17 @@ function SettingsModal({ role, close }: { role: Role close: () => void }) {
 
         {activeTab === "appearance" && (
           <div className="settings-section">
-            <div className="settings-field-group">
-              <label>Interface Theme</label>
-              <select
-                value={themeMode}
-                onChange={(e) => {
-                  const val = e.target.value
-                  setThemeMode(val)
-                  setTheme(val === "dark" ? "dark" : "light")
-                }}
-              >
-                <option value="light">Light Mode (Default)</option>
-                <option value="dark">Dark Slate</option>
-                <option value="contrast">High Contrast Mode</option>
-              </select>
+            <div className="settings-toggle-card">
+              <div>
+                <strong>Automatic System Theme</strong>
+                <small>
+                  Appearance automatically follows your device theme settings
+                  (currently {theme === "dark" ? "Dark" : "Light"}).
+                </small>
+              </div>
+              <span className="badge badge-blue">
+                System: {theme === "dark" ? "Dark" : "Light"}
+              </span>
             </div>
 
             <div className="settings-toggle-card">
@@ -8144,19 +8079,19 @@ function PostOpportunity({ navigate }: { navigate: (p: string) => void }) {
     }
 
     const created = addOpportunity({
-      title: title.trim(),
-      company: company.trim(),
-      location: location.trim(),
+      title: sanitizeText(title, 120),
+      company: sanitizeText(company, 120),
+      location: sanitizeText(location, 120),
       mode,
       type,
       match: 88,
-      skills,
+      skills: skills.map((s) => sanitizeText(s, 50)),
       missing: "Docker",
-      pay: stipend.trim(),
-      duration: duration.trim(),
-      description: description.trim(),
-      openings: Number(openings) || 1,
-      deadline,
+      pay: sanitizeText(stipend, 60),
+      duration: sanitizeText(duration, 60),
+      description: sanitizeText(description, 3000),
+      openings: Math.max(1, Math.min(500, Number(openings) || 1)),
+      deadline: sanitizeText(deadline, 30),
     })
 
     addStudentNotice({
@@ -9807,14 +9742,16 @@ function Connections() {
   const handleConnect = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
-    const company = String(data.get("company") || "").trim()
-    const partnershipType = String(data.get("partnershipType") || "").trim()
-    const department = String(
-      data.get("department") || "Computer Science",
-    ).trim()
-    const studentsInvolved = String(
-      data.get("studentsInvolved") || "60 students",
-    ).trim()
+    const company = sanitizeText(String(data.get("company") || ""), 120)
+    const partnershipType = sanitizeText(String(data.get("partnershipType") || ""), 120)
+    const department = sanitizeText(
+      String(data.get("department") || "Computer Science"),
+      120
+    )
+    const studentsInvolved = sanitizeText(
+      String(data.get("studentsInvolved") || "60 students"),
+      100
+    )
 
     if (!company) return
 
@@ -10296,6 +10233,9 @@ export default function App() {
     logoutFirebase()
     navigate("/login")
   }
+  const storedRole = typeof window !== "undefined" ? (localStorage.getItem("skill-role") as Role | null) : null
+  const storedToken = typeof window !== "undefined" ? localStorage.getItem("skill-token") : null
+
   const pathname = path.split("?")[0]
   if (pathname === "/") return <Landing navigate={navigate} />
   if (pathname === "/login") {
@@ -10308,10 +10248,108 @@ export default function App() {
       />
     )
   }
-  const [, rolePart, page = "dashboard"] = pathname.split("/")
-  const role = rolePart as Role
-  if (!roleConfig[role]) return <Landing navigate={navigate} />
+
+  // Explicit error pages
+  if (pathname === "/404") {
+    return <NotFoundPage navigate={navigate} currentRole={storedRole} />
+  }
+  if (pathname === "/403") {
+    return (
+      <AccessDeniedPage
+        navigate={navigate}
+        attemptedPath={pathname}
+        currentRole={storedRole}
+      />
+    )
+  }
+
+  const parts = pathname.split("/").filter(Boolean)
+  const rolePart = parts[0] as Role
+  const page = parts[1] || "dashboard"
+
+  // If path is not recognized as a registered role workspace, render 404 Not Found
+  if (!roleConfig[rolePart]) {
+    return <NotFoundPage navigate={navigate} currentRole={storedRole} />
+  }
+
+  // 1. Authentication Check: If not logged in, enforce login or show Access Denied
+  if (!storedToken || !storedRole) {
+    return (
+      <AccessDeniedPage
+        navigate={navigate}
+        attemptedPath={pathname}
+        currentRole={null}
+        requiredRole={rolePart}
+      />
+    )
+  }
+
+  // 2. Role Boundary Check (RBAC): Users cannot access other roles' private workspaces
+  // e.g., Student accounts cannot access College Admin or Industry workspaces
+  if (storedRole !== rolePart) {
+    return (
+      <AccessDeniedPage
+        navigate={navigate}
+        attemptedPath={pathname}
+        currentRole={storedRole}
+        requiredRole={rolePart}
+      />
+    )
+  }
+
+  // 3. Validate allowed pages within each workspace
+  const allowedPagesByRole: Record<Role, string[]> = {
+    student: [
+      "dashboard",
+      "profile",
+      "skills",
+      "projects",
+      "certifications",
+      "resume",
+      "resume-analyzer",
+      "skill-demand",
+      "analytics",
+      "assessment",
+      "recommendations",
+      "learning",
+      "career",
+      "gaps",
+      "jobs",
+      "applications",
+    ],
+    industry: [
+      "dashboard",
+      "post",
+      "opportunities",
+      "candidates",
+      "matched-students",
+      "candidate",
+      "recommended",
+      "shortlisted",
+      "applications",
+      "skill-demand",
+      "analytics",
+    ],
+    college: [
+      "dashboard",
+      "students",
+      "verify-projects",
+      "skills",
+      "student-skills",
+      "skill-demand",
+      "analytics",
+      "training",
+      "connections",
+      "placements",
+      "reports",
+    ],
+  }
+
+  if (!allowedPagesByRole[rolePart]?.includes(page)) {
+    return <NotFoundPage navigate={navigate} currentRole={storedRole} />
+  }
+
   return (
-    <AppShell role={role} page={page} navigate={navigate} logout={logout} />
+    <AppShell role={rolePart} page={page} navigate={navigate} logout={logout} />
   )
 }

@@ -2,8 +2,15 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { opportunityApplySchema, safeValidate } from "@/lib/validation";
 import { genericErrorResponse, validationErrorResponse, logServerError } from "@/lib/errors";
+import { verifyRequestAuth } from "@/lib/auth";
 
 export async function POST(request: Request) {
+  // 1. Enforce Authentication
+  const auth = await verifyRequestAuth(request);
+  if (!auth.authorized || !auth.user) {
+    return auth.response!;
+  }
+
   try {
     let body: unknown;
     try {
@@ -18,14 +25,16 @@ export async function POST(request: Request) {
       return validationErrorResponse(validation.error);
     }
 
-    const { userId, opportunityId, company, title } = validation.data;
+    // Securely bind application to authenticated user ID
+    const effectiveUserId = auth.user.id;
+    const { opportunityId, company, title } = validation.data;
 
     try {
-      if (userId && opportunityId) {
+      if (effectiveUserId && opportunityId) {
         await prisma.application.upsert({
           where: {
             userId_opportunityId: {
-              userId,
+              userId: effectiveUserId,
               opportunityId,
             },
           },
@@ -33,7 +42,7 @@ export async function POST(request: Request) {
             status: "APPLIED",
           },
           create: {
-            userId,
+            userId: effectiveUserId,
             opportunityId,
             status: "APPLIED",
             matchScore: 92,

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { signSessionToken } from "@/lib/auth";
 import { rateLimiter, RATE_LIMIT_CONFIGS, getClientIp } from "@/lib/rate-limiter";
 import { loginSchema, safeValidate } from "@/lib/validation";
 import {
@@ -95,9 +96,18 @@ export async function POST(request: Request) {
     const resolvedName = user?.name || (matchedDemo ? matchedDemo.name : "SkillImprove User");
     const resolvedId = user?.id || `user-${Date.now()}`;
 
-    // Return safe user details (no password or sensitive fields)
-    return NextResponse.json({
+    // Generate cryptographic session token
+    const token = signSessionToken({
+      id: resolvedId,
+      name: resolvedName,
+      email,
+      role: resolvedRole,
+    });
+
+    // Return safe user details with signed session token
+    const response = NextResponse.json({
       success: true,
+      token,
       user: {
         id: resolvedId,
         name: resolvedName,
@@ -107,6 +117,18 @@ export async function POST(request: Request) {
       },
       message: "Authentication successful",
     });
+
+    response.cookies.set({
+      name: "skill_token",
+      value: token,
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: 7 * 24 * 60 * 60,
+      path: "/",
+    });
+
+    return response;
   } catch (error: unknown) {
     // 6. Generic 500 error: No stack traces or DB details leaked to client
     return genericErrorResponse("POST /api/auth/login", error);

@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
+import { verifyRequestAuth } from "@/lib/auth";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await verifyRequestAuth(request);
+  if (!auth.authorized) {
+    return auth.response!;
+  }
   // Analytical aggregates structured for Recharts visualizations
   const analyticsData = {
     // For Radar Chart

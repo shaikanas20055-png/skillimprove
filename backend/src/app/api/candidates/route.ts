@@ -1,8 +1,15 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logServerError } from "@/lib/errors";
+import { verifyRequestAuth } from "@/lib/auth";
 
 export async function GET(request: Request) {
+  // 1. RBAC Guard: Candidate search is restricted to Recruiters and College Admins
+  const auth = await verifyRequestAuth(request, ["RECRUITER", "COLLEGE_ADMIN"]);
+  if (!auth.authorized) {
+    return auth.response!;
+  }
+
   try {
     const { searchParams } = new URL(request.url);
     const parsedMin = parseInt(searchParams.get("minReadiness") || "0", 10);

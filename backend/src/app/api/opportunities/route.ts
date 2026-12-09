@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { opportunityCreateSchema, safeValidate } from "@/lib/validation";
 import { genericErrorResponse, validationErrorResponse, logServerError } from "@/lib/errors";
+import { verifyRequestAuth } from "@/lib/auth";
 
 export async function GET() {
   try {
@@ -78,6 +79,12 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  // 1. RBAC Guard: Only verified recruiters or college admins can post opportunities
+  const auth = await verifyRequestAuth(request, ["RECRUITER", "COLLEGE_ADMIN"]);
+  if (!auth.authorized) {
+    return auth.response!;
+  }
+
   try {
     let body: unknown;
     try {

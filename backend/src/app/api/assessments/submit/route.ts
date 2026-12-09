@@ -2,8 +2,15 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { assessmentSubmitSchema, safeValidate } from "@/lib/validation";
 import { genericErrorResponse, validationErrorResponse, logServerError } from "@/lib/errors";
+import { verifyRequestAuth } from "@/lib/auth";
 
 export async function POST(request: Request) {
+  // 1. Enforce Authentication
+  const auth = await verifyRequestAuth(request);
+  if (!auth.authorized || !auth.user) {
+    return auth.response!;
+  }
+
   try {
     let body: unknown;
     try {
@@ -12,13 +19,14 @@ export async function POST(request: Request) {
       return validationErrorResponse("Invalid JSON payload.");
     }
 
-    // 1. Server-Side Validation
+    // 2. Server-Side Validation
     const validation = safeValidate(assessmentSubmitSchema, body);
     if (!validation.success) {
       return validationErrorResponse(validation.error);
     }
 
-    const { userId, assessmentId, answers, score: clientScore } = validation.data;
+    const { assessmentId, answers, score: clientScore } = validation.data;
+    const effectiveUserId = auth.user.id;
 
     let score = clientScore ?? 85;
     let passed = score >= 70;
@@ -41,10 +49,10 @@ export async function POST(request: Request) {
           passed = score >= assessment.passingScore;
         }
 
-        if (userId) {
+        if (effectiveUserId) {
           await prisma.assessmentSubmission.create({
             data: {
-              userId,
+              userId: effectiveUserId,
               assessmentId,
               score,
               passed,
@@ -55,7 +63,7 @@ export async function POST(request: Request) {
           // Increase readiness score upon passing
           if (passed) {
             await prisma.profile.updateMany({
-              where: { userId },
+              where: { userId: effectiveUserId },
               data: {
                 readinessScore: { increment: 4 },
               },

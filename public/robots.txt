@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /api/
+Disallow: /college/
+Disallow: /industry/
+Allow: /
