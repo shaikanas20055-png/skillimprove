@@ -467,7 +467,7 @@ function MiniChart({
 }
 
 function Landing({ navigate }: { navigate: (path: string) => void }) {
-  useTheme()
+  const { isDark } = useTheme()
   const [activeEco, setActiveEco] = useState<Role>("student")
   const features = [
     "Skill Assessment",
@@ -481,7 +481,7 @@ function Landing({ navigate }: { navigate: (path: string) => void }) {
     <div className="landing">
       <div className="public-nav-wrapper">
         <nav className="public-nav">
-          <Logo dark />
+          <Logo dark={isDark} />
           <div className="public-links">
             <a href="#how">How it works</a>
             <a href="#features">Features</a>

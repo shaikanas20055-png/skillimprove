@@ -32,6 +32,12 @@ export function useTheme() {
   const [theme, setThemeState] = useState<Theme>(getSystemTheme);
 
   useEffect(() => {
+    try {
+      localStorage.removeItem("skillimprove-theme");
+    } catch {
+      // ignore
+    }
+
     const syncTheme = () => {
       const next = getSystemTheme();
       setThemeState(next);
@@ -51,13 +57,30 @@ export function useTheme() {
       applyTheme(next);
     };
 
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        syncTheme();
+      }
+    };
+
+    window.addEventListener("focus", syncTheme);
+    document.addEventListener("visibilitychange", handleVisibility);
+
     if (typeof mediaQuery.addEventListener === "function") {
       mediaQuery.addEventListener("change", handleChange);
-      return () => mediaQuery.removeEventListener("change", handleChange);
+      return () => {
+        mediaQuery.removeEventListener("change", handleChange);
+        window.removeEventListener("focus", syncTheme);
+        document.removeEventListener("visibilitychange", handleVisibility);
+      };
     }
 
     mediaQuery.addListener(handleChange);
-    return () => mediaQuery.removeListener(handleChange);
+    return () => {
+      mediaQuery.removeListener(handleChange);
+      window.removeEventListener("focus", syncTheme);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
   }, []);
 
   return {
